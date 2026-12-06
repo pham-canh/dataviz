@@ -18,6 +18,9 @@ on:
 permissions: {}
 jobs:
   report:
+    # Grafana Bench imports secrets from Grafana's internal Vault. Forks do not
+    # have that OIDC trust, so reporting is a no-op there.
+    if: github.repository_owner == 'grafana'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

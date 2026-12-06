@@ -30,6 +30,9 @@ jobs:
 
   report:
     needs: coverage
+    # Grafana Bench imports secrets from Grafana's internal Vault. Forks do not
+    # have that OIDC trust; keep the coverage artifact and skip the reporter.
+    if: github.repository_owner == 'grafana'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
