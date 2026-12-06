@@ -33,8 +33,8 @@ jobs:
   release-please:
     name: Release PRs and releases
     # A manual run from another branch would run that branch's copy of this
-    # workflow with the App token.
-    if: github.ref == 'refs/heads/main'
+    # workflow with the App token. Forks cannot mint Grafana's App token.
+    if: github.ref == 'refs/heads/main' && github.repository_owner == 'grafana'
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout, for the local actions and the release-please config
