@@ -112,6 +112,50 @@ describe('hierarchyChartModule.buildOption data links', () => {
 });
 
 describe('hierarchyChartModule.buildLegendItems visibility', () => {
+  it('drops a root named by a hideFrom.legend override', () => {
+    const fieldConfig: FieldConfigSource = {
+      defaults: {},
+      overrides: [
+        {
+          matcher: { id: 'byName', options: 'Admin' },
+          properties: [{ id: 'custom.hideFrom', value: { legend: true } }],
+        },
+      ],
+    };
+
+    const items = hierarchyChartModule.buildLegendItems(ctx(fieldConfig), []);
+
+    expect(items.map((item) => item.label)).toEqual(['Sales', 'IT']);
+  });
+
+  it('drops the roots when their only value field is hidden from the legend', () => {
+    const frame = categoricalFrame();
+    frame.fields[1].config = { ...frame.fields[1].config, custom: { hideFrom: { legend: true } } };
+
+    const items = hierarchyChartModule.buildLegendItems(
+      { ...ctx({ defaults: {}, overrides: [] }), frames: [frame] },
+      []
+    );
+
+    expect(items).toEqual([]);
+  });
+
+  it('drops the roots when a byName override hides their value field from the legend', () => {
+    const fieldConfig: FieldConfigSource = {
+      defaults: {},
+      overrides: [
+        {
+          matcher: { id: 'byName', options: 'value' },
+          properties: [{ id: 'custom.hideFrom', value: { legend: true } }],
+        },
+      ],
+    };
+
+    const items = hierarchyChartModule.buildLegendItems(ctx(fieldConfig), []);
+
+    expect(items).toEqual([]);
+  });
+
   it('disables the legend item of a root that the legend toggle hides (#955)', () => {
     // A ctrl-click on the `Admin` legend item.
     const fieldConfig = toggleSeriesVisibilityConfig(

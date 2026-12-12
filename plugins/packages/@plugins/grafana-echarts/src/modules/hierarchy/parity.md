@@ -103,7 +103,7 @@ flat frame. A by-value color scheme comes from the value field of the first fram
 | Display name                     | The name of a node from a frame with no level (one frame for each series). **None** for a node that a text field or a label names, and for a flame graph frame.  |
 | Data links                       | The footer of a pinned tooltip, for a node with a source row. A parent node of the flat path has no row and no links.                                            |
 | Ad-hoc filters                   | The footer of a pinned tooltip, as the shared tooltip gives them.                                                                                                |
-| Hide in area (`custom.hideFrom`) | The legend toggle writes it. It hides a top-level node.                                                                                                          |
+| Hide in area (`custom.hideFrom`) | The legend toggle writes it and hides a top-level node. `legend` drops a root from the legend (it still draws); `tooltip` drops the hovered node's content.      |
 
 ## Options that do nothing
 

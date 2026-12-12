@@ -7,6 +7,8 @@ import {
   type TooltipModel,
   type TooltipRow,
 } from 'lib/echarts/tooltip/types';
+import { isFieldHiddenFromTooltip } from 'lib/grafana/fields/fieldConfig';
+import { isSeriesHiddenFromTooltip } from 'lib/grafana/fields/seriesConfig';
 
 /** Type guard so tooltip params (`data`) narrow without a type assertion. */
 function isHierarchyTreeItem(value: unknown): value is HierarchyTreeItem {
@@ -27,10 +29,22 @@ export function buildHierarchyTooltipModel(
   return (params) => {
     const param = Array.isArray(params) ? params[0] : params;
     const hovered = isHierarchyTreeItem(param?.data) ? param.data : undefined;
+    const header = { label: hovered?.name ?? String(param?.name ?? ''), value: '' };
     // A node built from a single source row resolves that row's data links
     // against its value field (see `EChartsTooltip`). Nodes with no backing row
     // (aggregated flame-graph parents) render no footer.
     const field = ctx.valueFields?.[hovered?.sourceFieldIndex ?? 0];
+    const hidden =
+      (field != null && isFieldHiddenFromTooltip(field)) ||
+      (hovered != null &&
+        ctx.fieldConfig != null &&
+        (isSeriesHiddenFromTooltip(ctx.fieldConfig, hovered.name) ||
+          (field != null && isSeriesHiddenFromTooltip(ctx.fieldConfig, field.name))));
+    // Core `custom.hideFrom.tooltip`: the node still draws, but has no content.
+    if (hidden) {
+      return { header, rows: [], source: undefined };
+    }
+
     const source =
       field != null && hovered?.sourceRowIndex != null ? { field, rowIndex: hovered.sourceRowIndex } : undefined;
     const rows: TooltipRow[] = [
@@ -53,6 +67,6 @@ export function buildHierarchyTooltipModel(
       rows.push({ label: 'Of parent', value: formatPieShare(hovered.value, hovered.parentValue) });
     }
     // Item chart: the hovered node's name is the header label.
-    return { header: { label: hovered?.name ?? String(param?.name ?? ''), value: '' }, rows, source };
+    return { header, rows, source };
   };
 }

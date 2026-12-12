@@ -2,7 +2,7 @@ import { type ValueFormatter } from '@grafana/data';
 import { SortOrder } from '@grafana/schema';
 import { type CallbackDataParams, type TopLevelFormatterParams } from 'echarts/types/dist/shared';
 import { formatEChartsValue, unwrapEChartsValue } from 'lib/echarts/style';
-import { getFieldConfigFromField } from 'lib/grafana/fields/fieldConfig';
+import { isFieldHiddenFromTooltip } from 'lib/grafana/fields/fieldConfig';
 import {
   type TooltipFieldResolver,
   type TooltipHeaderItem,
@@ -138,16 +138,31 @@ function expandMultiValueRows(
   resolveField: TooltipFieldResolver | undefined
 ): TooltipRow[] {
   const packed = Array.isArray(item.value) ? item.value : [];
-  return dimensions.map((label, dimension) => ({
-    color,
-    label,
-    value: formatEChartsValue(
-      packed[dimension + offset] ?? null,
-      resolveValueFormatter({ seriesIndex: item.seriesIndex, dataIndex: item.dataIndex, dimensionIndex: dimension })
-    ),
-    seriesIndex: item.seriesIndex,
-    source: resolveField?.({ seriesIndex: item.seriesIndex, dataIndex: item.dataIndex, dimensionIndex: dimension }),
-  }));
+  return dimensions.flatMap((label, dimension) => {
+    const source = resolveField?.({
+      seriesIndex: item.seriesIndex,
+      dataIndex: item.dataIndex,
+      dimensionIndex: dimension,
+    });
+    // Core `custom.hideFrom.tooltip` applies per dimension field, so a hidden
+    // dimension drops its row while the other dimensions still show.
+    if (source && isFieldHiddenFromTooltip(source.field)) {
+      return [];
+    }
+
+    return [
+      {
+        color,
+        label,
+        value: formatEChartsValue(
+          packed[dimension + offset] ?? null,
+          resolveValueFormatter({ seriesIndex: item.seriesIndex, dataIndex: item.dataIndex, dimensionIndex: dimension })
+        ),
+        seriesIndex: item.seriesIndex,
+        source,
+      },
+    ];
+  });
 }
 
 /**
@@ -211,7 +226,7 @@ export function buildTooltipModel(
   const rows: TooltipRow[] = ordered.flatMap((item) => {
     const source = resolveField?.({ seriesIndex: item.seriesIndex, dataIndex: item.dataIndex });
     // Core `custom.hideFrom.tooltip`: the series draws, but has no tooltip row.
-    if (source && getFieldConfigFromField(source.field).custom?.hideFrom?.tooltip === true) {
+    if (source && isFieldHiddenFromTooltip(source.field)) {
       return [];
     }
     // Each row formats with its own field's formatter so per-field unit/decimals
@@ -240,7 +255,9 @@ export function buildTooltipModel(
   // Model-level source only when a single item is focused (Single mode, or one
   // hovered slice). A multi-row axis tooltip has no single focused field, so it
   // stays unset and the overlay falls back to the clicked row's own `source`.
-  const source = items.length === 1 ? resolveField?.(items[0]) : undefined;
+  // Deriving it from the kept row also drops the footer when `hideFrom.tooltip`
+  // removed that row.
+  const source = items.length === 1 ? rows[0]?.source : undefined;
 
   return { header, rows, source };
 }

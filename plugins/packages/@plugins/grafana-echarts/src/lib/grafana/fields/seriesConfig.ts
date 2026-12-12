@@ -341,6 +341,46 @@ export function isSeriesHiddenByName(fieldConfig: FieldConfigSource, name: strin
 }
 
 /**
+ * Whether a manual `byName` `custom.hideFrom.legend` override targets `name`.
+ * The last matching rule that carries a `hideFrom` property wins, matching
+ * Grafana's override ordering. Row/series families (pie slices, radar rows,
+ * stream label layers, hierarchy roots) use this when they have no field whose
+ * applied config could carry the flag.
+ */
+export function isSeriesHiddenFromLegend(fieldConfig: FieldConfigSource, name: string): boolean {
+  return isSeriesHiddenFromArea(fieldConfig, name, 'legend');
+}
+
+/** `custom.hideFrom.tooltip` companion to `isSeriesHiddenFromLegend`. */
+export function isSeriesHiddenFromTooltip(fieldConfig: FieldConfigSource, name: string): boolean {
+  return isSeriesHiddenFromArea(fieldConfig, name, 'tooltip');
+}
+
+function isSeriesHiddenFromArea(fieldConfig: FieldConfigSource, name: string, area: 'legend' | 'tooltip'): boolean {
+  for (let index = fieldConfig.overrides.length - 1; index >= 0; index--) {
+    const rule = fieldConfig.overrides[index];
+    if (matcherName(rule) !== name) {
+      continue;
+    }
+
+    let value: unknown;
+    let hasHideFrom = false;
+    for (const property of rule.properties) {
+      if (property.id === HIDE_FROM_PROP_ID) {
+        value = property.value;
+        hasHideFrom = true;
+      }
+    }
+
+    if (hasHideFrom) {
+      return typeof value === 'object' && value !== null && Reflect.get(value, area) === true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * Series names currently hidden from the viz, resolved against `seriesNames` (the
  * full legend universe) straight from `fieldConfig` — the source of truth passed
  * fresh on every render.

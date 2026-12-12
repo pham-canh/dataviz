@@ -1,4 +1,4 @@
-import { type Field, type GrafanaTheme2, type ValueFormatter } from '@grafana/data';
+import { type Field, type FieldConfigSource, type GrafanaTheme2, type ValueFormatter } from '@grafana/data';
 import { type VizTooltipOptions } from '@grafana/schema';
 import { type TooltipOption } from 'echarts/types/dist/shared';
 import { type TimelineMode } from 'lib/grafana/timeline/types';
@@ -300,6 +300,8 @@ export interface HierarchyTooltipContext {
   total?: number;
   /** The numeric fields sizing the nodes; the footer resolves the data links of the field of the node. */
   valueFields?: Field[];
+  /** Overrides, for a `byName` `custom.hideFrom.tooltip` that targets a root name. */
+  fieldConfig?: FieldConfigSource;
 }
 
 /**
@@ -312,6 +314,8 @@ export interface StreamTooltipContext {
   theme: GrafanaTheme2;
   timeZone: string;
   formatValue: ValueFormatter;
+  /** Overrides, for a `byName` `custom.hideFrom.tooltip` on a label-path layer. */
+  fieldConfig?: FieldConfigSource;
 }
 
 /** Theme + formatting context the binned heatmap tooltip needs to match Grafana. */

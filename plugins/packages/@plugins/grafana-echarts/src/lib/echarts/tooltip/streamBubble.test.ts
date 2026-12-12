@@ -1,4 +1,11 @@
-import { createTheme, type Field, FieldType, type ValueFormatter } from '@grafana/data';
+import {
+  createTheme,
+  type Field,
+  type FieldConfigSource,
+  FieldMatcherID,
+  FieldType,
+  type ValueFormatter,
+} from '@grafana/data';
 import { type CallbackDataParams } from 'echarts/types/dist/shared';
 import { type StreamLayer } from 'lib/echarts/converters/stream';
 import { buildStreamBubbleTooltipModel } from './streamBubble';
@@ -96,5 +103,37 @@ describe('buildStreamBubbleTooltipModel', () => {
 
     expect(orphan.rows).toHaveLength(1);
     expect(orphan.source).toBeUndefined();
+  });
+
+  it('drops the row of a layer whose field has hideFrom.tooltip', () => {
+    const hiddenLayers = [
+      layers[0],
+      {
+        ...layers[1],
+        field: { ...bytesField(), config: { ...bytesField().config, custom: { hideFrom: { tooltip: true } } } },
+      },
+    ];
+    const hiddenModel = buildStreamBubbleTooltipModel(hiddenLayers, ctx);
+    const hidden = hiddenModel(params(1, 0, [1000, 3]));
+
+    expect(hidden.rows).toEqual([]);
+    expect(hidden.source).toBeUndefined();
+  });
+
+  it('drops a label-path layer named by a hideFrom.tooltip override', () => {
+    const fieldConfig: FieldConfigSource = {
+      defaults: {},
+      overrides: [
+        {
+          matcher: { id: FieldMatcherID.byName, options: 'debug' },
+          properties: [{ id: 'custom.hideFrom', value: { tooltip: true } }],
+        },
+      ],
+    };
+    const hiddenModel = buildStreamBubbleTooltipModel(layers, { ...ctx, fieldConfig });
+    const hidden = hiddenModel(params(0, 0, [1000, 1]));
+
+    expect(hidden.rows).toEqual([]);
+    expect(hidden.source).toBeUndefined();
   });
 });

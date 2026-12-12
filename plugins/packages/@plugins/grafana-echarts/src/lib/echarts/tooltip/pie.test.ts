@@ -32,6 +32,11 @@ const slice = (name: string, value: number | undefined, color: string, sourceRow
   sourceRowIndex,
 });
 
+const hiddenFromTooltip = (item: PieSliceModel): PieSliceModel => ({
+  ...item,
+  field: { ...item.field, config: { custom: { hideFrom: { tooltip: true } } } },
+});
+
 // Three visible slices summing to 100 so percentages read cleanly.
 const slices: PieSliceModel[] = [
   slice('A', 30, '#aaaaaa', 0),
@@ -164,5 +169,42 @@ describe('buildPieTooltipModel', () => {
 
       expect(labels(model.rows)).toEqual(['A', 'N']);
     });
+
+    it('drops a slice with hideFrom.tooltip, as core', () => {
+      const withHidden = [slices[0], hiddenFromTooltip(slices[1]), slices[2]];
+      const model = buildPieTooltipModel(
+        withHidden,
+        TooltipDisplayMode.Multi,
+        theme
+      )(asParams({ dataIndex: 0, name: 'A', value: 30 }));
+
+      expect(labels(model.rows)).toEqual(['A', 'C']);
+      expect(values(model.rows)).toEqual(['30 (30%)', '20 (20%)']);
+    });
+
+    it('omits the footer when the hovered slice is hidden from the tooltip', () => {
+      const withHidden = [slices[0], hiddenFromTooltip(slices[1]), slices[2]];
+      const model = buildPieTooltipModel(
+        withHidden,
+        TooltipDisplayMode.Multi,
+        theme
+      )(asParams({ dataIndex: 1, name: 'B', value: 50 }));
+
+      expect(model.header).toEqual({ label: 'B', value: '' });
+      expect(labels(model.rows)).toEqual(['A', 'C']);
+      expect(model.source).toBeUndefined();
+    });
+  });
+
+  it('still shows a hovered slice hidden from the tooltip in Single mode, as core', () => {
+    const withHidden = [slices[0], hiddenFromTooltip(slices[1]), slices[2]];
+    const model = buildPieTooltipModel(
+      withHidden,
+      TooltipDisplayMode.Single,
+      theme
+    )(asParams({ dataIndex: 1, name: 'B', value: 50 }));
+
+    expect(model.header).toEqual({ label: 'B', value: '' });
+    expect(values(model.rows)).toEqual(['50 (50%)']);
   });
 });

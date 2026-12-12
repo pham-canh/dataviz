@@ -1,4 +1,11 @@
-import { createTheme, type Field, FieldType, type ValueFormatter } from '@grafana/data';
+import {
+  createTheme,
+  type Field,
+  type FieldConfigSource,
+  FieldMatcherID,
+  FieldType,
+  type ValueFormatter,
+} from '@grafana/data';
 import { type CallbackDataParams } from 'echarts/types/dist/shared';
 import { type StreamLayer } from 'lib/echarts/converters/stream';
 import { buildStreamTooltipModel } from './stream';
@@ -95,5 +102,35 @@ describe('buildStreamTooltipModel', () => {
     const model = buildStreamTooltipModel(layers, ctx)([param(0, [1000, 1, 'debug'], 'debug')]);
 
     expect(model.rows[0].label).toBe('debug');
+  });
+
+  it('drops the row of a layer whose field has hideFrom.tooltip', () => {
+    const hiddenLayers = [
+      layers[0],
+      {
+        ...layers[1],
+        field: { ...bytesField(), config: { ...bytesField().config, custom: { hideFrom: { tooltip: true } } } },
+      },
+    ];
+    const model = buildStreamTooltipModel(hiddenLayers, ctx)(param(2, [1000, 3, 'error'], 'error'));
+
+    expect(model.rows).toEqual([]);
+    expect(model.source).toBeUndefined();
+  });
+
+  it('drops a label-path layer named by a hideFrom.tooltip override', () => {
+    const fieldConfig: FieldConfigSource = {
+      defaults: {},
+      overrides: [
+        {
+          matcher: { id: FieldMatcherID.byName, options: 'debug' },
+          properties: [{ id: 'custom.hideFrom', value: { tooltip: true } }],
+        },
+      ],
+    };
+    const model = buildStreamTooltipModel(layers, { ...ctx, fieldConfig })(param(0, [1000, 1, 'debug'], 'debug'));
+
+    expect(model.rows).toEqual([]);
+    expect(model.source).toBeUndefined();
   });
 });

@@ -5,6 +5,7 @@ import { formatPieShare, getPieSliceFormatters, getPieSliceTotal } from 'lib/ech
 import { type PieSliceModel } from 'lib/echarts/converters/types';
 import { formatEChartsValue } from 'lib/echarts/style';
 import { type TooltipModel, type TooltipRow } from 'lib/echarts/tooltip/types';
+import { isFieldHiddenFromTooltip } from 'lib/grafana/fields/fieldConfig';
 
 /**
  * Build the pie's `series.tooltip.formatter` content model, modeled on the
@@ -23,8 +24,10 @@ import { type TooltipModel, type TooltipRow } from 'lib/echarts/tooltip/types';
  * format with that field's unit/decimals.
  *
  * `hideZeros` drops zero-value slices from the "All" list (common tooltip parity).
- * Unlike the cartesian tooltip, pie rows are not re-sorted by the tooltip's `sort`
- * option: the pie's own slice `sort` already governs slice/legend/tooltip order.
+ * `custom.hideFrom.tooltip` also drops a slice from the "All" list; as in core,
+ * the Single tooltip still shows the hovered slice. Unlike the cartesian tooltip,
+ * pie rows are not re-sorted by the tooltip's `sort` option: the pie's own slice
+ * `sort` already governs slice/legend/tooltip order.
  */
 export function buildPieTooltipModel(
   slices: PieSliceModel[],
@@ -58,14 +61,16 @@ export function buildPieTooltipModel(
     // Item chart: the hovered slice's name is the header label (core pie shows
     // the name on the left; time-style headers put the value on the right).
     const header = { label: hoveredIndex >= 0 ? slices[hoveredIndex].name : String(param?.name ?? ''), value: '' };
+    const hoveredHidden = hoveredIndex >= 0 && isSliceHiddenFromTooltip(slices[hoveredIndex]);
     const source = hoveredIndex >= 0 ? sliceSource(hoveredIndex) : undefined;
 
     if (mode === TooltipDisplayMode.Multi) {
       const rows: TooltipRow[] = [];
       slices.forEach((slice, index) => {
         // Skip zero-value slices when hiding zeros; nulls ("No value") are kept.
+        // Core also skips slices hidden from the tooltip.
         // Iterate by original index so `rowValue`/formatters and emphasis stay aligned.
-        if (hideZeros && slice.value === 0) {
+        if ((hideZeros && slice.value === 0) || isSliceHiddenFromTooltip(slice)) {
           return;
         }
         rows.push({
@@ -77,7 +82,8 @@ export function buildPieTooltipModel(
           source: sliceSource(index),
         });
       });
-      return { header, rows, source };
+      // The hovered slice has no row, so its footer would describe a hidden item.
+      return { header, rows, source: hoveredHidden ? undefined : source };
     }
 
     // Single: only the hovered slice. Header already shows its name, so the row
@@ -99,6 +105,12 @@ export function buildPieTooltipModel(
     }
     return { header, rows: [] };
   };
+}
+
+function isSliceHiddenFromTooltip(slice: PieSliceModel): boolean {
+  return (
+    isFieldHiddenFromTooltip(slice.field) || (slice.sourceField != null && isFieldHiddenFromTooltip(slice.sourceField))
+  );
 }
 
 /** Locate the hovered slice by `dataIndex`, falling back to a name match. */

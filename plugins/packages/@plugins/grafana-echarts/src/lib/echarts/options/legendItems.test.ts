@@ -3,6 +3,7 @@ import {
   type DataFrame,
   type Field,
   type FieldConfigSource,
+  FieldMatcherID,
   FieldType,
   type SystemConfigOverrideRule,
   toDataFrame,
@@ -43,6 +44,16 @@ const hiddenConfig = (hiddenName: string, allNames: string[]): FieldConfigSource
   };
   return { defaults: {}, overrides: [override] };
 };
+
+const hideFromLegendByName = (name: string): FieldConfigSource => ({
+  defaults: {},
+  overrides: [
+    {
+      matcher: { id: FieldMatcherID.byName, options: name },
+      properties: [{ id: 'custom.hideFrom', value: { legend: true } }],
+    },
+  ],
+});
 
 const wideFrame = (): DataFrame =>
   toDataFrame({
@@ -168,6 +179,12 @@ describe('buildRadarLegendItems', () => {
     expect(items.map((item) => item.getDisplayValues?.())).toEqual([[], [], []]);
   });
 
+  it('drops a polygon named by a hideFrom.legend override', () => {
+    const items = buildRadarLegendItems([categoricalFrame()], theme, hideFromLegendByName('south'));
+
+    expect(items.map((item) => item.label)).toEqual(['north', 'east']);
+  });
+
   it('returns nothing when no frame has a numeric field', () => {
     const stringsOnly = toDataFrame({ fields: [{ name: 'category', type: FieldType.string, values: ['a'] }] });
     expect(buildRadarLegendItems([stringsOnly], theme, fieldConfig)).toHaveLength(0);
@@ -244,6 +261,31 @@ describe('buildPieLegendItems', () => {
     // q1 is the only visible slice, so its share is 100%; the hidden q2 shows "-".
     expect(items[0].getDisplayValues?.()).toEqual([expect.objectContaining({ text: '100%' })]);
     expect(items[1].getDisplayValues?.()).toEqual([expect.objectContaining({ text: '-' })]);
+  });
+
+  it('drops a field with hideFrom.legend without changing the visible total', () => {
+    const frame = categoricalFrame();
+    frame.fields[2].config = { ...frame.fields[2].config, custom: { hideFrom: { legend: true } } };
+
+    const items = buildPieLegendItems([frame], theme, ['percent'], fieldConfig, reduce('sum'), noopReplace);
+
+    expect(items.map((item) => item.label)).toEqual(['q1']);
+    // q2 still draws and counts: q1 keeps its 29% share of 210, not 100% of 60.
+    expect(items[0].getDisplayValues?.()).toEqual([expect.objectContaining({ text: '29%' })]);
+  });
+
+  it('drops a slice named by a hideFrom.legend override', () => {
+    const items = buildPieLegendItems(
+      [categoricalFrame()],
+      theme,
+      ['percent'],
+      hideFromLegendByName('q2'),
+      reduce('sum'),
+      noopReplace
+    );
+
+    expect(items.map((item) => item.label)).toEqual(['q1']);
+    expect(items[0].getDisplayValues?.()).toEqual([expect.objectContaining({ text: '29%' })]);
   });
 });
 

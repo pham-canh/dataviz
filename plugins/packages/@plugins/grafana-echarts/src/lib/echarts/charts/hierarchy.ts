@@ -1,6 +1,6 @@
 import { getHierarchyIssue } from './hierarchyIssue';
 import { type VizLegendItem } from '@grafana/ui';
-import { type FieldConfigSource } from '@grafana/data';
+import { type FieldConfigSource, getFieldDisplayName } from '@grafana/data';
 import { frameToHierarchy, getHierarchyValueFields, type HierarchyData } from 'lib/echarts/converters/hierarchy';
 import {
   getSunburstSeries,
@@ -10,6 +10,7 @@ import {
   makeHierarchyColorResolver,
 } from 'lib/echarts/options/hierarchy';
 import { DEFAULT_CHART_LEGEND } from 'lib/echarts/options/legend';
+import { isLegendItemHidden } from 'lib/echarts/options/legendItems';
 import { getHiddenSeriesNames } from 'lib/grafana/fields/seriesConfig';
 import {
   type ChartModule,
@@ -74,15 +75,33 @@ export const hierarchyChartModule: ChartModule = {
     // resolver: a fixed-color override wins, then the field's by-value color
     // scheme, then the classic palette by position.
     const hidden = getHiddenRootNames(data, ctx.fieldConfig);
-    const resolveColor = makeHierarchyColorResolver(ctx.theme, ctx.fieldConfig, getHierarchyValueFields(ctx.frames)[0]);
-    return data.roots.map((root, index) => ({
-      label: root.name,
-      fieldName: root.name,
-      color: resolveColor(root.name, root.value, index, 0),
-      yAxis: 1,
-      disabled: hidden.has(root.name),
-      getItemKey: () => `hierarchy-${index}`,
-      getDisplayValues: () => [],
-    }));
+    const valueFields = getHierarchyValueFields(ctx.frames);
+    const fieldsByName = new Map<string, (typeof valueFields)[number]>();
+    for (const field of valueFields) {
+      fieldsByName.set(field.name, field);
+      fieldsByName.set(getFieldDisplayName(field), field);
+    }
+
+    const resolveColor = makeHierarchyColorResolver(ctx.theme, ctx.fieldConfig, valueFields[0]);
+    return data.roots.flatMap((root, index) => {
+      // A flat categorical root has no field named after it; its value comes from
+      // the frame's value field (`sourceFieldIndex`, unset for the first frame).
+      const field = fieldsByName.get(root.name) ?? valueFields[root.sourceFieldIndex ?? 0];
+      if (isLegendItemHidden(ctx.fieldConfig, root.name, field)) {
+        return [];
+      }
+
+      return [
+        {
+          label: root.name,
+          fieldName: root.name,
+          color: resolveColor(root.name, root.value, index, 0),
+          yAxis: 1,
+          disabled: hidden.has(root.name),
+          getItemKey: () => `hierarchy-${index}`,
+          getDisplayValues: () => [],
+        },
+      ];
+    });
   },
 };

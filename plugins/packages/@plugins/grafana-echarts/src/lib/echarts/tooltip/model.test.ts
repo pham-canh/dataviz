@@ -70,6 +70,45 @@ describe('buildTooltipModel', () => {
     expect(model.rows.map((row) => row.label)).toEqual(['A']);
   });
 
+  it('drops the model-level source when hideFrom.tooltip removes the only row', () => {
+    const hidden = toDataFrame({
+      fields: [{ name: 'A', type: FieldType.number, values: [1], config: { custom: { hideFrom: { tooltip: true } } } }],
+    }).fields[0];
+    const model = buildTooltipModel(asParams({ name: 'x', value: 5, dataIndex: 0 }), resolveValue, {
+      resolveField: () => ({ field: hidden, rowIndex: 0 }),
+    });
+
+    expect(model.rows).toEqual([]);
+    expect(model.source).toBeUndefined();
+  });
+
+  it('drops only the hidden dimension row of a multi-value item', () => {
+    const fields = ['open', 'close', 'low', 'high'].map(
+      (name, index) =>
+        toDataFrame({
+          fields: [
+            {
+              name,
+              type: FieldType.number,
+              values: [index],
+              ...(name === 'close' ? { config: { custom: { hideFrom: { tooltip: true } } } } : {}),
+            },
+          ],
+        }).fields[0]
+    );
+    const resolveField: TooltipFieldResolver = ({ dimensionIndex }) =>
+      dimensionIndex != null ? { field: fields[dimensionIndex], rowIndex: 0 } : undefined;
+
+    const model = buildTooltipModel(
+      asParams({ seriesName: 'candle', dataIndex: 0, value: [0, 1, 2, 3, 4] }),
+      resolveValue,
+      { resolveField, multiValueDimensions: ['open', 'close', 'low', 'high'], multiValueOffset: 1 }
+    );
+
+    expect(model.rows.map((row) => row.label)).toEqual(['open', 'low', 'high']);
+    expect(model.rows.map((row) => row.value)).toEqual(['1', '3', '4']);
+  });
+
   it('builds a single-item model with the item name as the header value (core composition)', () => {
     const model = buildTooltipModel(asParams({ seriesName: 'A', name: 'x', value: 5 }), resolveValue);
     // The x value goes in `header.value` with an empty label, like core's

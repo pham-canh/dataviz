@@ -3,6 +3,8 @@ import { type TopLevelFormatterParams } from 'echarts/types/dist/shared';
 import { type StreamLayer } from 'lib/echarts/converters/stream';
 import { formatEChartsValue, getValueFormatter } from 'lib/echarts/style';
 import { type StreamTooltipContext, type TooltipModel, type TooltipSource } from 'lib/echarts/tooltip/types';
+import { isFieldHiddenFromTooltip } from 'lib/grafana/fields/fieldConfig';
+import { isSeriesHiddenFromTooltip } from 'lib/grafana/fields/seriesConfig';
 
 /**
  * First `dataIndex` of each layer, plus a final total — the layer boundaries in
@@ -69,6 +71,14 @@ export function buildStreamTooltipModel(
     const layerIndex = ref?.layerIndex ?? layers.findIndex((layer) => layer.name === param?.name);
     const layer = layerIndex >= 0 ? layers[layerIndex] : undefined;
     const formatValue = (layerIndex >= 0 ? formatters[layerIndex] : undefined) ?? ctx.formatValue;
+    // Time axis: the formatted time is the header value with no label, matching
+    // core Grafana's `TimeSeriesTooltip` (see `makeHeaderValueFormatter`).
+    const header = time != null ? timeHeader(time, ctx.timeZone) : { label: '', value: '' };
+
+    // Core `custom.hideFrom.tooltip`: the ribbon still draws, but has no row.
+    if (isStreamLayerHiddenFromTooltip(layer, ctx.fieldConfig)) {
+      return { header, rows: [], source: undefined };
+    }
 
     // Links come from the layer's own field at the hovered row; only the fields
     // path has one (see `StreamLayer.field`).
@@ -76,9 +86,7 @@ export function buildStreamTooltipModel(
       layer?.field != null && ref != null ? { field: layer.field, rowIndex: ref.rowIndex } : undefined;
 
     return {
-      // Time axis: the formatted time is the header value with no label, matching
-      // core Grafana's `TimeSeriesTooltip` (see `makeHeaderValueFormatter`).
-      header: time != null ? timeHeader(time, ctx.timeZone) : { label: '', value: '' },
+      header,
       rows: [
         {
           color: typeof param?.color === 'string' ? param.color : undefined,
@@ -92,4 +100,25 @@ export function buildStreamTooltipModel(
       source,
     };
   };
+}
+
+/**
+ * Whether a layer's tooltip row is hidden. The fields path carries the applied
+ * `custom.hideFrom.tooltip`; a labels-path layer has no field, so a `byName`
+ * override is the only way to target it.
+ */
+export function isStreamLayerHiddenFromTooltip(
+  layer: StreamLayer | undefined,
+  fieldConfig: StreamTooltipContext['fieldConfig']
+): boolean {
+  if (layer == null) {
+    return false;
+  }
+
+  return (
+    (layer.field != null && isFieldHiddenFromTooltip(layer.field)) ||
+    (fieldConfig != null &&
+      (isSeriesHiddenFromTooltip(fieldConfig, layer.name) ||
+        (layer.field != null && isSeriesHiddenFromTooltip(fieldConfig, layer.field.name))))
+  );
 }

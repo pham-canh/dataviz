@@ -8,6 +8,8 @@ import {
 } from '@grafana/data';
 import {
   getDefaultShortValueFieldConfig,
+  isFieldHiddenFromLegend,
+  isFieldHiddenFromTooltip,
   isFieldHiddenFromViz,
   stripHiddenValueFields,
 } from 'lib/grafana/fields/fieldConfig';
@@ -61,6 +63,17 @@ describe('isFieldHiddenFromViz', () => {
     expect(isFieldHiddenFromViz(numericField([1], hiddenConfig))).toBe(true);
     expect(isFieldHiddenFromViz(numericField([1]))).toBe(false);
     expect(isFieldHiddenFromViz(numericField([1], { custom: { hideFrom: { viz: false } } }))).toBe(false);
+  });
+});
+
+describe('isFieldHiddenFromLegend / isFieldHiddenFromTooltip', () => {
+  it('reads only their own hideFrom area', () => {
+    const field = numericField([1], hiddenConfig);
+
+    expect(isFieldHiddenFromLegend(field)).toBe(false);
+    expect(isFieldHiddenFromTooltip(field)).toBe(false);
+    expect(isFieldHiddenFromLegend(numericField([1], { custom: { hideFrom: { legend: true } } }))).toBe(true);
+    expect(isFieldHiddenFromTooltip(numericField([1], { custom: { hideFrom: { tooltip: true } } }))).toBe(true);
   });
 });
 

@@ -40,6 +40,16 @@ const hideByName = (...names: string[]): FieldConfigSource => ({
   })),
 });
 
+const hideFromLegendByName = (name: string): FieldConfigSource => ({
+  defaults: {},
+  overrides: [
+    {
+      matcher: { id: FieldMatcherID.byName, options: name },
+      properties: [{ id: 'custom.hideFrom', value: { legend: true } }],
+    },
+  ],
+});
+
 const makeContext = (
   frames = [wideFrame()],
   fieldConfig: FieldConfigSource = { defaults: {}, overrides: [] },
@@ -141,6 +151,12 @@ describe('streamChartModule', () => {
         ['debug', false],
         ['error', true],
       ]);
+    });
+
+    it('drops a layer with hideFrom.legend, leaving it drawn', () => {
+      const items = streamChartModule.buildLegendItems(makeContext([wideFrame()], hideFromLegendByName('error')), []);
+
+      expect(items.map((item) => item.label)).toEqual(['debug']);
     });
 
     it('returns no items when there is no usable data', () => {

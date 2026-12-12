@@ -22,8 +22,8 @@ import { frameToMultivariate } from 'lib/echarts/converters/multivariate';
 import { formatPieShare, getPieSliceTotal, resolvePieSlices } from 'lib/echarts/converters/pie';
 import { type PieSliceModel } from 'lib/echarts/converters/types';
 import { getFieldAxisSides } from 'lib/echarts/axes/yAxes';
-import { getFieldConfigFromField } from 'lib/grafana/fields/fieldConfig';
-import { getHiddenSeriesNames } from 'lib/grafana/fields/seriesConfig';
+import { isFieldHiddenFromLegend } from 'lib/grafana/fields/fieldConfig';
+import { getHiddenSeriesNames, isSeriesHiddenFromLegend } from 'lib/grafana/fields/seriesConfig';
 import { getCartesianSeriesColor } from 'lib/echarts/style';
 
 /**
@@ -128,7 +128,21 @@ export function buildCategoryCartesianLegendItems(
 
 /** Core `custom.hideFrom.legend`: the series draws, but has no legend item. */
 function isHiddenFromLegend(field: Field): boolean {
-  return getFieldConfigFromField(field).custom?.hideFrom?.legend === true;
+  return isFieldHiddenFromLegend(field);
+}
+
+/**
+ * Whether a row/series legend item is hidden from the legend. The field carries
+ * the applied `custom.hideFrom.legend`; when there is no field (radar rows,
+ * hierarchy roots) a manual `byName` override still applies. The source field's
+ * raw name is checked too, in case the frame has not had overrides applied.
+ */
+export function isLegendItemHidden(fieldConfig: FieldConfigSource, name: string, field?: Field): boolean {
+  return (
+    (field != null && isFieldHiddenFromLegend(field)) ||
+    isSeriesHiddenFromLegend(fieldConfig, name) ||
+    (field != null && isSeriesHiddenFromLegend(fieldConfig, field.name))
+  );
 }
 
 /**
@@ -176,15 +190,21 @@ export function buildRadarLegendItems(
   fieldConfig: FieldConfigSource
 ): VizLegendItem[] {
   const model = frameToMultivariate(series, theme, fieldConfig);
-  return (model?.items ?? []).map(({ name, rowIndex, color, hidden }) => ({
-    label: name,
-    fieldName: name,
-    color,
-    yAxis: 1,
-    disabled: hidden,
-    getItemKey: () => `polygon-${rowIndex}`,
-    getDisplayValues: () => [],
-  }));
+  return (model?.items ?? []).flatMap(({ name, rowIndex, color, hidden }) =>
+    isLegendItemHidden(fieldConfig, name)
+      ? []
+      : [
+          {
+            label: name,
+            fieldName: name,
+            color,
+            yAxis: 1,
+            disabled: hidden,
+            getItemKey: () => `polygon-${rowIndex}`,
+            getDisplayValues: () => [],
+          },
+        ]
+  );
 }
 
 /**
@@ -245,13 +265,26 @@ export function buildPieLegendItems(
   const slices = resolvePieSlices(series, theme, fieldConfig, reduceOptions, replaceVariables, timeZone, sort);
   const total = getPieSliceTotal(slices.filter((slice) => !slice.hidden));
 
-  return slices.map((slice, index) => ({
-    label: slice.name,
-    fieldName: slice.name,
-    color: slice.color,
-    yAxis: 1,
-    disabled: slice.hidden,
-    getItemKey: () => `slice-${index}`,
-    getDisplayValues: () => getPieLegendDisplayValues(slice, total, values, theme, timeZone),
-  }));
+  return slices.flatMap((slice, index) => {
+    // The synthetic slice field carries the applied config; the real source
+    // column may be the one Grafana applied the override to.
+    if (
+      isLegendItemHidden(fieldConfig, slice.name, slice.field) ||
+      (slice.sourceField != null && isFieldHiddenFromLegend(slice.sourceField))
+    ) {
+      return [];
+    }
+
+    return [
+      {
+        label: slice.name,
+        fieldName: slice.name,
+        color: slice.color,
+        yAxis: 1,
+        disabled: slice.hidden,
+        getItemKey: () => `slice-${index}`,
+        getDisplayValues: () => getPieLegendDisplayValues(slice, total, values, theme, timeZone),
+      },
+    ];
+  });
 }

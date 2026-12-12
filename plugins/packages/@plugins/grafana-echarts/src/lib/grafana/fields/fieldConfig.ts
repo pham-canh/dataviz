@@ -25,7 +25,21 @@ export function getFieldConfigFromField<V>(
  * https://grafana.com/docs/grafana/latest/panels-visualizations/configure-standard-options/
  */
 export function isFieldHiddenFromViz(field: Field): boolean {
-  return getFieldConfigFromField(field).custom?.hideFrom?.viz === true;
+  return isFieldHiddenFrom(field, 'viz');
+}
+
+/** Whether a field is hidden from the legend via `custom.hideFrom.legend`. */
+export function isFieldHiddenFromLegend(field: Field): boolean {
+  return isFieldHiddenFrom(field, 'legend');
+}
+
+/** Whether a field is hidden from the tooltip via `custom.hideFrom.tooltip`. */
+export function isFieldHiddenFromTooltip(field: Field): boolean {
+  return isFieldHiddenFrom(field, 'tooltip');
+}
+
+function isFieldHiddenFrom(field: Field, area: 'viz' | 'legend' | 'tooltip'): boolean {
+  return getFieldConfigFromField(field).custom?.hideFrom?.[area] === true;
 }
 
 /**

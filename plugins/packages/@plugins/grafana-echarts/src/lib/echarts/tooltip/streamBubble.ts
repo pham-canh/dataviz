@@ -1,3 +1,4 @@
+import { isStreamLayerHiddenFromTooltip } from './stream';
 import { timeHeader } from './timeHeader';
 import { type TopLevelFormatterParams } from 'echarts/types/dist/shared';
 import { type StreamLayer } from 'lib/echarts/converters/stream';
@@ -39,6 +40,14 @@ export function buildStreamBubbleTooltipModel(
     const layerIndex = param?.seriesIndex ?? -1;
     const layer = layerIndex >= 0 ? layers[layerIndex] : undefined;
     const formatValue = formatters[layerIndex] ?? ctx.formatValue;
+    // Time axis: the formatted time is the header value with no label, matching
+    // core Grafana's `TimeSeriesTooltip` (see `makeHeaderValueFormatter`).
+    const header = time != null ? timeHeader(time, ctx.timeZone) : { label: '', value: '' };
+
+    // Core `custom.hideFrom.tooltip`: the bubble still draws, but has no row.
+    if (isStreamLayerHiddenFromTooltip(layer, ctx.fieldConfig)) {
+      return { header, rows: [], source: undefined };
+    }
 
     // Links come from the layer's own field at the hovered row; only the fields
     // path has one (see `StreamLayer.field`).
@@ -46,9 +55,7 @@ export function buildStreamBubbleTooltipModel(
       layer?.field != null && param?.dataIndex != null ? { field: layer.field, rowIndex: param.dataIndex } : undefined;
 
     return {
-      // Time axis: the formatted time is the header value with no label, matching
-      // core Grafana's `TimeSeriesTooltip` (see `makeHeaderValueFormatter`).
-      header: time != null ? timeHeader(time, ctx.timeZone) : { label: '', value: '' },
+      header,
       rows: [
         {
           color: typeof param?.color === 'string' ? param.color : undefined,
